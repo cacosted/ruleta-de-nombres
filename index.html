@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ruleta de Nombres · YouTube</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="channel-icon" id="channel-icon">🎡</div>
+    <div>
+      <h1 id="channel-title">Ruleta de Nombres</h1>
+      <span class="sub">llenada con los comentarios de tus videos de YouTube</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Rueda -->
+    <section class="wheel-wrap">
+      <div class="wheel-stage">
+        <div class="pointer"></div>
+        <canvas id="wheel" width="520" height="520"></canvas>
+      </div>
+      <button id="spin" class="spin-btn">GIRAR</button>
+    </section>
+
+    <!-- Panel derecho -->
+    <aside>
+      <div class="panel">
+        <h2>Nombres · <span class="count" id="count">0</span></h2>
+        <ul class="names-list" id="names"></ul>
+        <div class="row">
+          <input type="text" id="add-name" placeholder="Agregar nombre a mano…" />
+          <button class="btn primary" id="add-btn">Añadir</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="restore-btn" title="Vuelve a mostrar los nombres que quitaste a mano">Restaurar quitados</button>
+          <button class="btn danger" id="clear-btn">Vaciar todo</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Fuente de YouTube</h2>
+        <label for="videos">Videos (uno por línea: URL o ID)</label>
+        <textarea id="videos" placeholder="https://www.youtube.com/watch?v=..."></textarea>
+        <label for="keywords">Palabras clave (separadas por coma)</label>
+        <input type="text" id="keywords" placeholder="saludo, ruleta, quiero…" />
+        <div class="row">
+          <button class="btn" id="save-cfg">Guardar config</button>
+          <button class="btn primary" id="refresh">↻ Actualizar desde YouTube</button>
+        </div>
+        <div class="status" id="status"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Modal ganador -->
+  <div class="modal-backdrop" id="modal">
+    <div class="modal">
+      <div class="label">🎉 Ganador 🎉</div>
+      <div class="winner" id="winner-name">—</div>
+      <div class="actions">
+        <button class="btn danger" id="remove-winner">Remover y seguir</button>
+        <button class="btn primary" id="keep-winner">Mantener y seguir</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="confetti.js"></script>
+  <script src="wheel.js"></script>
+</body>
+</html>
