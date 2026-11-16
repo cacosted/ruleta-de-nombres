@@ -1,0 +1,128 @@
+const YT_API = "https://www.googleapis.com/youtube/v3";
+const MAX_RESULTS_PER_PAGE = 100;
+const MAX_TOTAL_COMMENTS = 10000;
+
+function extractVideoId(urlOrId) {
+  const value = urlOrId.trim();
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return value || null;
+  }
+  if (["www.youtube.com", "youtube.com", "m.youtube.com"].includes(url.hostname)) {
+    return url.searchParams.get("v");
+  }
+  if (url.hostname === "youtu.be") return url.pathname.slice(1) || null;
+  return value;
+}
+
+async function youtubeGet(endpoint, params) {
+  const query = new URLSearchParams({ ...params, key: YOUTUBE_API_KEY });
+  const res = await fetch(`${YT_API}/${endpoint}?${query}`);
+  const data = await res.json();
+  if (!res.ok) {
+    const error = new Error(`YouTube API (${res.status}): ${data.error?.message || "error desconocido"}`);
+    error.reason = data.error?.errors?.[0]?.reason;
+    throw error;
+  }
+  return data;
+}
+
+// Accepts "@handle", "handle", a channel ID, or any youtube.com/@handle or /channel/ID URL.
+function parseChannel(input) {
+  const value = input.trim();
+  let path = value;
+  try {
+    path = new URL(value).pathname.slice(1);
+  } catch {
+    // not a URL
+  }
+  const [first, second] = path.split("/");
+  if (first === "channel" && second) return { id: second };
+  if (/^UC[\w-]{22}$/.test(first)) return { id: first };
+  if (!first) return null;
+  return { forHandle: first.startsWith("@") ? first : `@${first}` };
+}
+
+async function fetchLatestVideoIds(channelInput, count) {
+  const channel = parseChannel(channelInput);
+  if (!channel) throw new Error("Escribe el canal (@usuario o URL).");
+
+  const channels = await youtubeGet("channels", { part: "contentDetails", ...channel });
+  const uploads = channels.items?.[0]?.contentDetails.relatedPlaylists.uploads;
+  if (!uploads) throw new Error(`No se encontró el canal "${channelInput}".`);
+
+  const playlist = await youtubeGet("playlistItems", {
+    part: "contentDetails",
+    playlistId: uploads,
+    maxResults: count,
+  });
+  return playlist.items.map((item) => item.contentDetails.videoId);
+}
+
+async function fetchAllComments(videoId) {
+  const comments = [];
+  let pageToken;
+  do {
+    const data = await youtubeGet("commentThreads", {
+      part: "snippet",
+      videoId,
+      order: "time",
+      maxResults: Math.min(MAX_RESULTS_PER_PAGE, MAX_TOTAL_COMMENTS - comments.length),
+      ...(pageToken && { pageToken }),
+    });
+    for (const item of data.items) {
+      const snippet = item.snippet.topLevelComment.snippet;
+      comments.push({ author: snippet.authorDisplayName, text: snippet.textDisplay });
+    }
+    pageToken = data.nextPageToken;
+  } while (pageToken && comments.length < MAX_TOTAL_COMMENTS);
+  return comments;
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// JS `\b` only knows ASCII, so "extrañaba" would never match; use Unicode letter boundaries.
+function keywordPattern(keywords) {
+  const alternatives = keywords.map((kw) => escapeRegExp(kw.toLowerCase())).join("|");
+  return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alternatives})(?![\\p{L}\\p{N}_])`, "u");
+}
+
+async function collectUsernames(videos, keywords) {
+  if (keywords.length === 0) return [];
+  const pattern = keywordPattern(keywords);
+  const usernames = new Set();
+  for (const video of videos) {
+    const videoId = extractVideoId(video);
+    if (!videoId) continue;
+    let comments;
+    try {
+      comments = await fetchAllComments(videoId);
+    } catch (error) {
+      // A channel's latest uploads often include Shorts or premieres with comments turned off.
+      if (error.reason === "commentsDisabled") continue;
+      throw error;
+    }
+    for (const comment of comments) {
+      if (pattern.test(comment.text.toLowerCase())) usernames.add(comment.author);
+    }
+  }
+  return [...usernames];
+}
+
+async function fetchChannelInfo(video) {
+  const videoId = extractVideoId(video);
+  if (!videoId) return null;
+
+  const videos = await youtubeGet("videos", { part: "snippet", id: videoId });
+  if (videos.items.length === 0) return null;
+  const { channelId, channelTitle } = videos.items[0].snippet;
+
+  const channels = await youtubeGet("channels", { part: "snippet", id: channelId });
+  const thumbs = channels.items[0]?.snippet.thumbnails ?? {};
+  const avatar = (thumbs.medium || thumbs.default)?.url ?? "";
+  return { title: channelTitle, avatar };
+}

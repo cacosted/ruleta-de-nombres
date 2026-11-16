@@ -11,8 +11,9 @@
     <div class="channel-icon" id="channel-icon">🎡</div>
     <div>
       <h1 id="channel-title">Ruleta de Nombres</h1>
-      <span class="sub">llenada con los comentarios de tus videos de YouTube</span>
+      <span class="sub" id="subtitle" contenteditable="plaintext-only" spellcheck="false" title="Click para editar"></span>
     </div>
+    <button class="btn record-toggle" id="record-toggle" title="Ruleta y ganador centrados para grabar (Esc para salir)">🎥 Modo grabación</button>
   </header>
 
   <div class="layout">
@@ -20,9 +21,8 @@
     <section class="wheel-wrap">
       <div class="wheel-stage">
         <div class="pointer"></div>
-        <canvas id="wheel" width="520" height="520"></canvas>
+        <canvas id="wheel" width="1040" height="1040" role="button" tabindex="0" aria-label="Girar la ruleta" title="Click para girar"></canvas>
       </div>
-      <button id="spin" class="spin-btn">GIRAR</button>
     </section>
 
     <!-- Panel derecho -->
@@ -42,8 +42,24 @@
 
       <div class="panel">
         <h2>Fuente de YouTube</h2>
-        <label for="videos">Videos (uno por línea: URL o ID)</label>
-        <textarea id="videos" placeholder="https://www.youtube.com/watch?v=..."></textarea>
+        <div class="mode-switch" role="radiogroup" aria-label="Origen de los videos">
+          <label><input type="radio" name="mode" value="videos" /> Videos específicos</label>
+          <label><input type="radio" name="mode" value="channel" /> Últimos del canal</label>
+        </div>
+        <div id="mode-videos">
+          <label for="videos">Videos (uno por línea: URL o ID)</label>
+          <textarea id="videos" placeholder="https://www.youtube.com/watch?v=..."></textarea>
+        </div>
+        <div id="mode-channel" hidden>
+          <label for="channel">Canal (@usuario o URL)</label>
+          <div class="channel-row">
+            <input type="text" id="channel" placeholder="@usuario" />
+            <select id="video-count" aria-label="Cuántos videos">
+              <option value="3">Últimos 3</option>
+              <option value="5">Últimos 5</option>
+            </select>
+          </div>
+        </div>
         <label for="keywords">Palabras clave (separadas por coma)</label>
         <input type="text" id="keywords" placeholder="saludo, ruleta, quiero…" />
         <div class="row">
@@ -67,6 +83,8 @@
     </div>
   </div>
 
+  <script src="config.js"></script>
+  <script src="youtube.js"></script>
   <script src="confetti.js"></script>
   <script src="wheel.js"></script>
 </body>

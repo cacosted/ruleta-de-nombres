@@ -37,68 +37,120 @@ const canvas = document.getElementById("wheel");
 const ctx = canvas.getContext("2d");
 const COLORS = ["#ef476f", "#ffd166", "#06d6a0", "#118ab2", "#f78c6b", "#8338ec", "#e07a5f", "#3d5a80"];
 const POINTER_ANGLE = -Math.PI / 2; // el puntero apunta hacia arriba
+// El canvas tiene el doble de píxeles que su tamaño lógico para verse nítido en modo grabación.
+const CANVAS_SCALE = 2;
 let rotation = 0;
 let spinning = false;
+let centerLogo = null; // avatar del canal, se dibuja en el círculo del centro
+const CENTER_RADIUS = 46;
 
-function drawWheel() {
-  const names = currentNames();
-  const size = canvas.width;
-  const cx = size / 2, cy = size / 2, r = size / 2 - 6;
-  ctx.clearRect(0, 0, size, size);
+// Los segmentos y nombres se dibujan una sola vez en un canvas aparte; en cada
+// frame del giro solo se rota esa imagen (redibujar cientos de textos por frame
+// bajaba la animación a ~15 fps).
+const wheelImage = document.createElement("canvas");
+wheelImage.width = canvas.width;
+wheelImage.height = canvas.height;
+let wheelImageNames = null;
+
+function paintWheelImage(names) {
+  const g = wheelImage.getContext("2d");
+  const size = wheelImage.width / CANVAS_SCALE;
+  const r = size / 2 - 6;
+  g.setTransform(CANVAS_SCALE, 0, 0, CANVAS_SCALE, 0, 0);
+  g.clearRect(0, 0, size, size);
+  g.translate(size / 2, size / 2);
 
   if (names.length === 0) {
-    ctx.fillStyle = "#232848";
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#9aa0c8";
-    ctx.font = "16px system-ui";
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText("Sin nombres todavía", cx, cy);
+    g.fillStyle = "#232848";
+    g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#9aa0c8";
+    g.font = "16px system-ui";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("Sin nombres todavía", 0, 0);
     return;
   }
 
   const seg = (Math.PI * 2) / names.length;
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(rotation);
   for (let i = 0; i < names.length; i++) {
     const start = i * seg;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, r, start, start + seg);
-    ctx.closePath();
-    ctx.fillStyle = COLORS[i % COLORS.length];
-    ctx.fill();
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.arc(0, 0, r, start, start + seg);
+    g.closePath();
+    g.fillStyle = COLORS[i % COLORS.length];
+    g.fill();
 
     // Etiqueta
-    ctx.save();
-    ctx.rotate(start + seg / 2);
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#0f1226";
-    ctx.font = `${Math.max(10, Math.min(16, 260 / names.length))}px system-ui`;
+    g.save();
+    g.rotate(start + seg / 2);
+    g.textAlign = "right";
+    g.textBaseline = "middle";
+    g.fillStyle = "#0f1226";
+    g.font = `${Math.max(10, Math.min(16, 260 / names.length))}px system-ui`;
     let label = names[i];
     if (label.length > 22) label = label.slice(0, 21) + "…";
-    ctx.fillText(label, r - 12, 0);
-    ctx.restore();
+    g.fillText(label, r - 12, 0);
+    g.restore();
   }
+}
+
+function drawWheel() {
+  const names = currentNames();
+  const key = names.join("\n");
+  if (key !== wheelImageNames) {
+    paintWheelImage(names);
+    wheelImageNames = key;
+  }
+
+  const size = canvas.width / CANVAS_SCALE;
+  const cx = size / 2, cy = size / 2;
+  ctx.setTransform(CANVAS_SCALE, 0, 0, CANVAS_SCALE, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (names.length > 0) ctx.rotate(rotation);
+  ctx.drawImage(wheelImage, -cx, -cy, size, size);
   ctx.restore();
 
-  // Centro
+  if (names.length === 0) return;
+
+  drawCenter(cx, cy);
+}
+
+// El centro no gira: el logo del canal queda siempre derecho.
+function drawCenter(cx, cy) {
   ctx.beginPath();
-  ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+  ctx.arc(cx, cy, CENTER_RADIUS, 0, Math.PI * 2);
   ctx.fillStyle = "#1a1e3a";
   ctx.fill();
-  ctx.lineWidth = 3;
+
+  if (centerLogo) {
+    ctx.save();
+    ctx.clip();
+    const d = CENTER_RADIUS * 2;
+    ctx.drawImage(centerLogo, cx - CENTER_RADIUS, cy - CENTER_RADIUS, d, d);
+    ctx.restore();
+  }
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, CENTER_RADIUS, 0, Math.PI * 2);
+  ctx.lineWidth = 4;
   ctx.strokeStyle = "#ffd166";
   ctx.stroke();
 }
 
 // ---------- Giro ----------
+// La ruleta gira al darle click; el cursor indica cuándo se puede.
+function updateSpinnable() {
+  canvas.classList.toggle("can-spin", currentNames().length > 0 && !spinning);
+}
+
 function spin() {
   const names = currentNames();
   if (spinning || names.length === 0) return;
   spinning = true;
-  spinBtn.disabled = true;
+  updateSpinnable();
 
   const seg = (Math.PI * 2) / names.length;
   const winnerIndex = Math.floor(Math.random() * names.length);
@@ -126,7 +178,7 @@ function spin() {
       requestAnimationFrame(frame);
     } else {
       spinning = false;
-      spinBtn.disabled = false;
+      updateSpinnable();
       announceWinner(names[winnerIndex]);
     }
   }
@@ -175,7 +227,6 @@ function addName(name) {
 // ---------- Render del panel + rueda ----------
 const namesEl = document.getElementById("names");
 const countEl = document.getElementById("count");
-const spinBtn = document.getElementById("spin");
 
 function render() {
   const names = currentNames();
@@ -194,7 +245,7 @@ function render() {
     li.appendChild(rm);
     namesEl.appendChild(li);
   }
-  spinBtn.disabled = names.length === 0 || spinning;
+  updateSpinnable();
   drawWheel();
 }
 
@@ -208,34 +259,85 @@ function setStatus(msg, isError = false) {
   statusEl.classList.toggle("error", isError);
 }
 
-async function loadConfig() {
-  try {
-    const res = await fetch("/api/config");
-    const cfg = await res.json();
-    videosEl.value = (cfg.videos || []).join("\n");
-    keywordsEl.value = (cfg.keywords || []).join(", ");
-  } catch {
-    setStatus("No se pudo cargar la config (¿está corriendo ruleta_server.py?)", true);
-  }
+const channelEl = document.getElementById("channel");
+const videoCountEl = document.getElementById("video-count");
+const modeVideosEl = document.getElementById("mode-videos");
+const modeChannelEl = document.getElementById("mode-channel");
+
+const DEFAULT_CONFIG = {
+  mode: "channel",
+  videos: DEFAULT_VIDEOS,
+  channel: DEFAULT_CHANNEL,
+  count: 5,
+  keywords: DEFAULT_KEYWORDS,
+};
+
+function selectedMode() {
+  return document.querySelector('input[name="mode"]:checked').value;
 }
+
+function showMode(mode) {
+  modeVideosEl.hidden = mode !== "videos";
+  modeChannelEl.hidden = mode !== "channel";
+}
+
+function loadConfig() {
+  const cfg = { ...DEFAULT_CONFIG, ...LS.get("ruleta_config", {}) };
+  document.querySelector(`input[name="mode"][value="${cfg.mode}"]`).checked = true;
+  showMode(cfg.mode);
+  videosEl.value = cfg.videos.join("\n");
+  channelEl.value = cfg.channel;
+  videoCountEl.value = String(cfg.count);
+  keywordsEl.value = cfg.keywords.join(", ");
+}
+
+async function resolveVideos(cfg) {
+  if (cfg.mode === "channel") return fetchLatestVideoIds(cfg.channel, cfg.count);
+  return cfg.videos;
+}
+
+// ---------- Subtítulo editable ----------
+// Se edita con click directo en el encabezado; vacío vuelve al mensaje por defecto.
+const DEFAULT_SUBTITLE = "¡Suscríbete y comenta para salir en la próxima ruleta!";
+const subtitleEl = document.getElementById("subtitle");
+subtitleEl.textContent = LS.get("ruleta_subtitle", DEFAULT_SUBTITLE);
+
+subtitleEl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation(); // que Esc no saque del modo grabación
+    subtitleEl.blur();
+  }
+});
+subtitleEl.addEventListener("blur", () => {
+  const text = subtitleEl.textContent.trim() || DEFAULT_SUBTITLE;
+  subtitleEl.textContent = text;
+  LS.set("ruleta_subtitle", text);
+});
 
 // ---------- Canal (youtuber) en el encabezado ----------
 const channelTitleEl = document.getElementById("channel-title");
 const channelIconEl = document.getElementById("channel-icon");
 
-async function loadChannel() {
+async function loadChannel(videos) {
+  if (videos.length === 0) return;
   try {
-    const res = await fetch("/api/canal");
-    const data = await res.json();
-    if (!res.ok || data.error || !data.title) return;
+    const data = await fetchChannelInfo(videos[0]);
+    if (!data?.title) return;
     channelTitleEl.textContent = `Ruleta de ${data.title}`;
     document.title = `Ruleta de ${data.title}`;
     if (data.avatar) {
-      channelIconEl.innerHTML = "";
       const img = document.createElement("img");
-      img.src = data.avatar;
+      // yt3.ggpht.com puede rechazar la imagen si recibe el referer de localhost.
+      img.referrerPolicy = "no-referrer";
       img.alt = data.title;
-      channelIconEl.appendChild(img);
+      // Si aun así no carga (bloqueador, red), se queda el ícono por defecto.
+      img.addEventListener("load", () => {
+        channelIconEl.replaceChildren(img);
+        centerLogo = img;
+        drawWheel();
+      });
+      img.src = data.avatar;
     }
   } catch {
     /* dejamos el encabezado por defecto si falla */
@@ -244,18 +346,16 @@ async function loadChannel() {
 
 function configFromInputs() {
   return {
+    mode: selectedMode(),
     videos: videosEl.value.split("\n").map((s) => s.trim()).filter(Boolean),
+    channel: channelEl.value.trim(),
+    count: Number(videoCountEl.value),
     keywords: keywordsEl.value.split(",").map((s) => s.trim()).filter(Boolean),
   };
 }
 
-async function saveConfig() {
-  const res = await fetch("/api/config", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(configFromInputs()),
-  });
-  await res.json();
+function saveConfig() {
+  LS.set("ruleta_config", configFromInputs());
   setStatus("Config guardada ✓");
 }
 
@@ -263,26 +363,42 @@ async function refreshFromYouTube() {
   setStatus("Consultando YouTube… (puede tardar unos segundos)");
   refreshBtn.disabled = true;
   try {
-    await saveConfig(); // guarda lo que esté en los inputs antes de consultar
-    const res = await fetch("/api/nombres");
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Error desconocido");
+    saveConfig();
+    const cfg = configFromInputs();
+    const videos = await resolveVideos(cfg);
+    const nombres = await collectUsernames(videos, cfg.keywords);
 
-    const nuevos = data.nombres.filter(
+    const nuevos = nombres.filter(
       (n) => !auto.includes(n) && !agregados.includes(n) && !removidos.includes(n)
     ).length;
 
-    auto = data.nombres;
+    auto = nombres;
     persist();
     render();
-    loadChannel(); // el canal puede haber cambiado si editaron los videos
-    setStatus(`Traídos ${data.total} nombres de YouTube · ${nuevos} nuevos añadidos ✓`);
+    loadChannel(videos);
+    setStatus(
+      `Traídos ${nombres.length} nombres de ${videos.length} videos · ${nuevos} nuevos añadidos ✓`
+    );
   } catch (e) {
     setStatus("Error: " + e.message, true);
   } finally {
     refreshBtn.disabled = false;
   }
 }
+
+// ---------- Modo grabación ----------
+// Oculta paneles y centra la ruleta para capturar pantalla limpia.
+function setRecordMode(on) {
+  document.body.classList.toggle("record-mode", on);
+  LS.set("ruleta_record_mode", on);
+}
+
+document.getElementById("record-toggle").addEventListener("click", () => {
+  setRecordMode(!document.body.classList.contains("record-mode"));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !modal.classList.contains("show")) setRecordMode(false);
+});
 
 // ---------- Wiring de botones ----------
 const refreshBtn = document.getElementById("refresh");
@@ -306,10 +422,20 @@ document.getElementById("clear-btn").addEventListener("click", () => {
   render();
 });
 document.getElementById("save-cfg").addEventListener("click", saveConfig);
+for (const input of document.querySelectorAll('input[name="mode"]')) {
+  input.addEventListener("change", () => showMode(selectedMode()));
+}
 refreshBtn.addEventListener("click", refreshFromYouTube);
-spinBtn.addEventListener("click", spin);
+canvas.addEventListener("click", spin);
+canvas.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  if (modal.classList.contains("show")) return;
+  e.preventDefault();
+  spin();
+});
 
 // ---------- Init ----------
 loadConfig();
-loadChannel();
+setRecordMode(LS.get("ruleta_record_mode", false));
+resolveVideos(configFromInputs()).then(loadChannel, () => {});
 render();
