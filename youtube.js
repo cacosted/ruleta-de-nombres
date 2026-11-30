@@ -74,11 +74,20 @@ async function fetchAllComments(videoId) {
     });
     for (const item of data.items) {
       const snippet = item.snippet.topLevelComment.snippet;
-      comments.push({ author: snippet.authorDisplayName, text: snippet.textDisplay });
+      comments.push({
+        author: snippet.authorDisplayName,
+        text: snippet.textOriginal || htmlToText(snippet.textDisplay),
+      });
     }
     pageToken = data.nextPageToken;
   } while (pageToken && comments.length < MAX_TOTAL_COMMENTS);
   return comments;
+}
+
+// textDisplay comes as HTML (<br>, links, entities); DOMParser never runs its scripts.
+function htmlToText(html) {
+  const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, "\n"), "text/html");
+  return doc.body.textContent.trim();
 }
 
 function escapeRegExp(text) {
@@ -91,10 +100,11 @@ function keywordPattern(keywords) {
   return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alternatives})(?![\\p{L}\\p{N}_])`, "u");
 }
 
+// Returns [{ name, comment }], one per author: their newest comment that matched.
 async function collectUsernames(videos, keywords) {
   if (keywords.length === 0) return [];
   const pattern = keywordPattern(keywords);
-  const usernames = new Set();
+  const usernames = new Map();
   for (const video of videos) {
     const videoId = extractVideoId(video);
     if (!videoId) continue;
@@ -107,10 +117,11 @@ async function collectUsernames(videos, keywords) {
       throw error;
     }
     for (const comment of comments) {
-      if (pattern.test(comment.text.toLowerCase())) usernames.add(comment.author);
+      if (usernames.has(comment.author)) continue;
+      if (pattern.test(comment.text.toLowerCase())) usernames.set(comment.author, comment.text);
     }
   }
-  return [...usernames];
+  return [...usernames].map(([name, comment]) => ({ name, comment }));
 }
 
 async function fetchChannelInfo(video) {

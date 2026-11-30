@@ -31,9 +31,13 @@
         <h2>Nombres · <span class="count" id="count">0</span></h2>
         <ul class="names-list" id="names"></ul>
         <div class="row">
-          <input type="text" id="add-name" placeholder="Agregar nombre a mano…" />
-          <button class="btn primary" id="add-btn">Añadir</button>
+          <input type="text" id="add-name" placeholder="Nombre fijo a mano…" title="Se queda en la ruleta aunque no salga en los comentarios" />
+          <button class="btn primary" id="add-btn">📌 Añadir</button>
         </div>
+        <label class="toggle">
+          <input type="checkbox" id="show-comment" />
+          Mostrar el comentario del ganador
+        </label>
         <div class="row">
           <button class="btn" id="restore-btn" title="Vuelve a mostrar los nombres que quitaste a mano">Restaurar quitados</button>
           <button class="btn danger" id="clear-btn">Vaciar todo</button>
@@ -76,6 +80,7 @@
     <div class="modal">
       <div class="label">🎉 Ganador 🎉</div>
       <div class="winner" id="winner-name">—</div>
+      <blockquote class="winner-comment" id="winner-comment" hidden></blockquote>
       <div class="actions">
         <button class="btn danger" id="remove-winner">Remover y seguir</button>
         <button class="btn primary" id="keep-winner">Mantener y seguir</button>

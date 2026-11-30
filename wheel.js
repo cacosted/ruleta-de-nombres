@@ -1,30 +1,37 @@
 // ---------- Estado persistente ----------
-// auto      : últimos nombres traídos de YouTube
-// agregados : nombres añadidos a mano
-// removidos : nombres quitados a mano (para no re-agregarlos en el refresco)
+// auto        : últimos nombres traídos de YouTube
+// fijos       : nombres puestos a mano (o fijados con 📌); se quedan aunque ya no
+//               salgan en los comentarios y sobreviven a "Vaciar"
+// removidos   : nombres quitados de esta ronda (para no re-agregarlos en el refresco)
+// comentarios : { nombre: comentario por el que entró a la ruleta }
 const LS = {
   get(key, def) {
     try { return JSON.parse(localStorage.getItem(key)) ?? def; } catch { return def; }
   },
-  set(key, val) { localStorage.setItem(key, JSON.stringify(val)); },
+  set(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* sin almacenamiento */ }
+  },
 };
 
 let auto = LS.get("ruleta_auto", []);
-let agregados = LS.get("ruleta_agregados", []);
+// Los "agregados" de versiones anteriores pasan a ser fijos.
+let fijos = LS.get("ruleta_fijos", null) ?? LS.get("ruleta_agregados", []);
 let removidos = LS.get("ruleta_removidos", []);
+let comentarios = LS.get("ruleta_comentarios", {});
 
 function persist() {
   LS.set("ruleta_auto", auto);
-  LS.set("ruleta_agregados", agregados);
+  LS.set("ruleta_fijos", fijos);
   LS.set("ruleta_removidos", removidos);
+  LS.set("ruleta_comentarios", comentarios);
 }
 
-// Lista final mostrada: (auto ∪ agregados) − removidos, sin repetidos.
+// Lista final mostrada: (auto ∪ fijos) − removidos, sin repetidos.
 function currentNames() {
   const removedSet = new Set(removidos);
   const out = [];
   const seen = new Set();
-  for (const n of [...auto, ...agregados]) {
+  for (const n of [...auto, ...fijos]) {
     if (removedSet.has(n) || seen.has(n)) continue;
     seen.add(n);
     out.push(n);
@@ -188,11 +195,38 @@ function spin() {
 // ---------- Modal ganador ----------
 const modal = document.getElementById("modal");
 const winnerName = document.getElementById("winner-name");
+const winnerComment = document.getElementById("winner-comment");
+const showCommentEl = document.getElementById("show-comment");
 let lastWinner = null;
+
+showCommentEl.checked = LS.get("ruleta_mostrar_comentario", true);
+showCommentEl.addEventListener("change", () => {
+  LS.set("ruleta_mostrar_comentario", showCommentEl.checked);
+});
+
+// Pone el comentario como texto, con las palabras clave resaltadas.
+function fillComment(text) {
+  winnerComment.replaceChildren();
+  const keywords = configFromInputs().keywords;
+  if (keywords.length === 0) { winnerComment.textContent = text; return; }
+  const pattern = new RegExp(keywordPattern(keywords).source, "giu");
+  let last = 0;
+  for (const m of text.matchAll(pattern)) {
+    winnerComment.append(text.slice(last, m.index));
+    const mark = document.createElement("mark");
+    mark.textContent = m[0];
+    winnerComment.append(mark);
+    last = m.index + m[0].length;
+  }
+  winnerComment.append(text.slice(last));
+}
 
 function announceWinner(name) {
   lastWinner = name;
   winnerName.textContent = name;
+  const comment = comentarios[name];
+  winnerComment.hidden = !(showCommentEl.checked && comment);
+  if (!winnerComment.hidden) fillComment(comment);
   modal.classList.add("show");
   if (window.confettiBurst) window.confettiBurst();
 }
@@ -206,20 +240,31 @@ document.getElementById("remove-winner").addEventListener("click", () => {
 document.getElementById("keep-winner").addEventListener("click", closeModal);
 
 // ---------- Manejo de nombres ----------
+// Quitar = sacarlo de esta ronda. Los fijos siguen guardados y vuelven con
+// "Restaurar quitados"; para borrar un fijo se le quita el 📌.
 function removeName(name) {
-  // Si vino de auto, lo mandamos a "removidos" para que no reaparezca al refrescar.
-  if (auto.includes(name) && !removidos.includes(name)) removidos.push(name);
-  agregados = agregados.filter((n) => n !== name);
+  if (!removidos.includes(name)) removidos.push(name);
   persist();
   render();
 }
 
+// Lo escrito a mano queda fijo: no depende de los comentarios.
 function addName(name) {
   name = name.trim();
   if (!name) return;
-  // Quitarlo de removidos si estaba, y agregarlo si no existe ya.
   removidos = removidos.filter((n) => n !== name);
-  if (!auto.includes(name) && !agregados.includes(name)) agregados.push(name);
+  if (!fijos.includes(name)) fijos.push(name);
+  persist();
+  render();
+}
+
+function toggleFijo(name) {
+  if (fijos.includes(name)) {
+    fijos = fijos.filter((n) => n !== name);
+    if (!auto.includes(name)) delete comentarios[name];
+  } else {
+    fijos.push(name);
+  }
   persist();
   render();
 }
@@ -233,16 +278,27 @@ function render() {
   countEl.textContent = names.length;
   namesEl.innerHTML = "";
   for (const n of names) {
+    const fijo = fijos.includes(n);
     const li = document.createElement("li");
+    li.classList.toggle("fijo", fijo);
     const span = document.createElement("span");
+    span.className = "name";
     span.textContent = n;
+    if (comentarios[n]) span.title = comentarios[n];
+    const pin = document.createElement("button");
+    pin.className = "pin";
+    pin.textContent = "📌";
+    pin.title = fijo
+      ? "Fijo: se queda aunque no salga en los comentarios. Click para dejar de fijarlo"
+      : "Fijar: que se quede aunque ya no salga en los comentarios";
+    pin.setAttribute("aria-pressed", String(fijo));
+    pin.addEventListener("click", () => toggleFijo(n));
     const rm = document.createElement("button");
     rm.className = "rm";
     rm.textContent = "✕";
-    rm.title = "Quitar";
+    rm.title = fijo ? "Quitar de esta ronda (vuelve con Restaurar quitados)" : "Quitar";
     rm.addEventListener("click", () => removeName(n));
-    li.appendChild(span);
-    li.appendChild(rm);
+    li.append(span, pin, rm);
     namesEl.appendChild(li);
   }
   updateSpinnable();
@@ -366,12 +422,19 @@ async function refreshFromYouTube() {
     saveConfig();
     const cfg = configFromInputs();
     const videos = await resolveVideos(cfg);
-    const nombres = await collectUsernames(videos, cfg.keywords);
+    const encontrados = await collectUsernames(videos, cfg.keywords);
+    const nombres = encontrados.map((e) => e.name);
 
     const nuevos = nombres.filter(
-      (n) => !auto.includes(n) && !agregados.includes(n) && !removidos.includes(n)
+      (n) => !auto.includes(n) && !fijos.includes(n) && !removidos.includes(n)
     ).length;
 
+    // Los fijos conservan su comentario aunque ya no salgan en YouTube.
+    const conservados = Object.fromEntries(
+      fijos.filter((n) => comentarios[n]).map((n) => [n, comentarios[n]])
+    );
+    comentarios = { ...conservados };
+    for (const e of encontrados) comentarios[e.name] = e.comment;
     auto = nombres;
     persist();
     render();
@@ -416,8 +479,14 @@ document.getElementById("restore-btn").addEventListener("click", () => {
   setStatus("Se restauraron los nombres quitados.");
 });
 document.getElementById("clear-btn").addEventListener("click", () => {
-  if (!confirm("¿Vaciar toda la lista (auto + manuales)?")) return;
-  auto = []; agregados = []; removidos = [];
+  const msg = fijos.length
+    ? `¿Vaciar los nombres de YouTube? Los ${fijos.length} fijos (📌) se quedan.`
+    : "¿Vaciar toda la lista?";
+  if (!confirm(msg)) return;
+  auto = []; removidos = [];
+  comentarios = Object.fromEntries(
+    fijos.filter((n) => comentarios[n]).map((n) => [n, comentarios[n]])
+  );
   persist();
   render();
 });

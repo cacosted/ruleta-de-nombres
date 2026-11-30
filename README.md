@@ -58,11 +58,19 @@ Abre http://localhost:8000. (Evita el puerto 5000 en macOS: lo usa AirPlay.)
 - **↻ Actualizar desde YouTube**: trae los comentarios, filtra por palabra
   completa y agrega los usernames únicos.
 - **Click en la ruleta** → ganador con confetti → **Remover y seguir** / **Mantener y seguir**.
+- **Mostrar el comentario del ganador** (casilla en el panel de nombres): el modal
+  del ganador enseña el comentario por el que entró, con la palabra clave resaltada.
+  Los nombres puestos a mano no tienen comentario, así que solo sale el nombre.
+- **Nombres fijos (📌)**: lo que escribes en "Nombre fijo a mano" se queda aunque
+  no salga en los comentarios y aunque uses **Vaciar**. El 📌 de cada nombre lo
+  fija o lo suelta (también sirve para fijar uno que vino de YouTube).
+  **✕** o **Remover y seguir** lo sacan solo de esta ronda; vuelve con
+  **Restaurar quitados**. Para borrar un fijo, quítale el 📌.
 - El encabezado muestra el nombre y el ícono del canal del primer video. El
   subtítulo se edita con click directo.
 - **🎥 Modo grabación**: oculta los paneles y centra la ruleta y el ganador
   para grabar pantalla. Esc para salir.
 
-La lista mostrada = `(nombres de YouTube ∪ agregados a mano) − quitados a mano`.
-Refrescar solo agrega nombres: no borra los manuales ni regresa los quitados.
+La lista mostrada = `(nombres de YouTube ∪ fijos) − quitados`.
+Refrescar reemplaza los nombres de YouTube, pero no toca los fijos ni regresa los quitados.
 Todo se guarda en el navegador de quien usa la página.
