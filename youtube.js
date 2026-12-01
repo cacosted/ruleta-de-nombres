@@ -19,7 +19,9 @@ function extractVideoId(urlOrId) {
 
 async function youtubeGet(endpoint, params) {
   const query = new URLSearchParams({ ...params, key: YOUTUBE_API_KEY });
-  const res = await fetch(`${YT_API}/${endpoint}?${query}`);
+  // The key only accepts this page's full URL (e.g. cacosted.github.io/ruleta-de-nombres/*);
+  // by default browsers send just the origin to other sites, which the restriction rejects.
+  const res = await fetch(`${YT_API}/${endpoint}?${query}`, { referrerPolicy: "no-referrer-when-downgrade" });
   const data = await res.json();
   if (!res.ok) {
     const error = new Error(`YouTube API (${res.status}): ${data.error?.message || "error desconocido"}`);
