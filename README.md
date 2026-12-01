@@ -51,8 +51,9 @@ Abre http://localhost:8000. (Evita el puerto 5000 en macOS: lo usa AirPlay.)
 - **Fuente de YouTube**, dos modos:
   - **Videos específicos**: una URL o ID por línea.
   - **Últimos del canal**: el canal (`@usuario`, su URL o el ID `UC…`) y si
-    quieres sus últimos 3 o 5 videos. Se saltan los que tienen comentarios
-    desactivados.
+    quieres sus últimos 3, 5, 8 o 10 videos. Se saltan los que tienen comentarios
+    desactivados. Si subiste varios videos cortos seguidos (sobres, shorts),
+    usa 8 o 10 para no perder los comentarios del último video largo.
 - **Palabras clave** separadas por coma. Los valores iniciales salen de
   `config.js`; lo que guardes en la página queda en tu navegador.
 - **↻ Actualizar desde YouTube**: trae los comentarios, filtra por palabra
