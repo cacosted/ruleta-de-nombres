@@ -2,7 +2,10 @@
 
 Ruleta que se llena con los usernames de los comentarios de videos de YouTube,
 filtrados por palabras clave. Es una página estática (HTML + JS): no necesita
-servidor ni build, solo publicarla.
+servidor ni build.
+
+Está publicada con GitHub Pages en **https://cacosted.github.io/ruleta-de-nombres/**:
+cada push a `main` la vuelve a publicar sola en menos de un minuto.
 
 ## 1. Crear la API Key restringida (Google Cloud)
 
@@ -14,7 +17,7 @@ desde tu sitio.
 3. **APIs y servicios → Credenciales → Crear credenciales → Clave de API**.
 4. Edita la key:
    - **Restricciones de aplicación → Sitios web**, agrega:
-     - `https://TU-SITIO.netlify.app/*` (el dominio donde la publiques)
+     - `https://cacosted.github.io/ruleta-de-nombres/*` (la página publicada)
      - `http://localhost:8000/*` (para probar en tu compu)
    - **Restricciones de API → Restringir clave → YouTube Data API v3**.
 5. Pega la key en `config.js`:
@@ -22,21 +25,21 @@ desde tu sitio.
    const YOUTUBE_API_KEY = "AIzaSy...";
    ```
 
+La key está en el proyecto de Google Cloud "My Project 80971" y se llama
+"ruleta de nombres".
+
+La restricción lleva la ruta `/ruleta-de-nombres/` para que la key no sirva en
+el resto de `cacosted.github.io`. Por eso `youtube.js` pide a YouTube con
+`referrerPolicy: "no-referrer-when-downgrade"`: sin eso, el navegador solo manda
+`https://cacosted.github.io/` y Google responde 403.
+
 La cuota gratis es de 10,000 unidades/día, compartida por todos los que usen
 la página. Cada página de 100 comentarios cuesta 1 unidad.
 
-## 2. Publicar gratis (Netlify)
+## 2. Publicar (GitHub Pages)
 
-Opción rápida, sin cuenta de Git:
-
-1. Entra a [app.netlify.com/drop](https://app.netlify.com/drop).
-2. Arrastra la carpeta del repo (sin `.git`).
-3. Te da una URL `https://algo.netlify.app`. Agrégala a las restricciones de la key (paso 1.4).
-
-Para actualizarla, vuelve a arrastrar la carpeta en tu sitio de Netlify → **Deploys**.
-
-También puedes conectar este repo en Netlify o Cloudflare Pages con
-**publish directory = `.`** y sin comando de build; cada push publica solo.
+Ya está activado en **Settings → Pages** (rama `main`, carpeta `/`). Para
+publicar un cambio basta con hacer push a `main`.
 
 ## Probar en tu compu
 
