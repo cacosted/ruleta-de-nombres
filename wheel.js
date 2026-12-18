@@ -204,29 +204,12 @@ showCommentEl.addEventListener("change", () => {
   LS.set("ruleta_mostrar_comentario", showCommentEl.checked);
 });
 
-// Pone el comentario como texto, con las palabras clave resaltadas.
-function fillComment(text) {
-  winnerComment.replaceChildren();
-  const keywords = configFromInputs().keywords;
-  if (keywords.length === 0) { winnerComment.textContent = text; return; }
-  const pattern = new RegExp(keywordPattern(keywords).source, "giu");
-  let last = 0;
-  for (const m of text.matchAll(pattern)) {
-    winnerComment.append(text.slice(last, m.index));
-    const mark = document.createElement("mark");
-    mark.textContent = m[0];
-    winnerComment.append(mark);
-    last = m.index + m[0].length;
-  }
-  winnerComment.append(text.slice(last));
-}
-
 function announceWinner(name) {
   lastWinner = name;
   winnerName.textContent = name;
   const comment = comentarios[name];
   winnerComment.hidden = !(showCommentEl.checked && comment);
-  if (!winnerComment.hidden) fillComment(comment);
+  winnerComment.textContent = comment ?? "";
   modal.classList.add("show");
   if (window.confettiBurst) window.confettiBurst();
 }
