@@ -47,20 +47,41 @@ function parseChannel(input) {
   return { forHandle: first.startsWith("@") ? first : `@${first}` };
 }
 
+// YouTube keeps one hidden playlist per upload type: the channel ID with "UC" replaced by
+// UULF (long videos), UULV (live streams) or UUSH (Shorts). Undocumented, but the API serves them.
+const NON_SHORTS_PLAYLISTS = ["UULF", "UULV"];
+
+async function fetchPlaylistVideos(playlistId, count) {
+  try {
+    const data = await youtubeGet("playlistItems", { part: "contentDetails", playlistId, maxResults: count });
+    return data.items.map((item) => item.contentDetails);
+  } catch (error) {
+    // The playlist doesn't exist when the channel has no uploads of that type.
+    if (error.reason === "playlistNotFound") return [];
+    throw error;
+  }
+}
+
+// The channel's newest videos, without Shorts.
 async function fetchLatestVideoIds(channelInput, count) {
   const channel = parseChannel(channelInput);
   if (!channel) throw new Error("Escribe el canal (@usuario o URL).");
 
-  const channels = await youtubeGet("channels", { part: "contentDetails", ...channel });
-  const uploads = channels.items?.[0]?.contentDetails.relatedPlaylists.uploads;
-  if (!uploads) throw new Error(`No se encontró el canal "${channelInput}".`);
+  const channels = await youtubeGet("channels", { part: "id", ...channel });
+  const channelId = channels.items?.[0]?.id;
+  if (!channelId) throw new Error(`No se encontró el canal "${channelInput}".`);
 
-  const playlist = await youtubeGet("playlistItems", {
-    part: "contentDetails",
-    playlistId: uploads,
-    maxResults: count,
-  });
-  return playlist.items.map((item) => item.contentDetails.videoId);
+  const suffix = channelId.slice(2);
+  const lists = await Promise.all(
+    NON_SHORTS_PLAYLISTS.map((prefix) => fetchPlaylistVideos(prefix + suffix, count))
+  );
+  const videos = lists.flat();
+  if (videos.length === 0) throw new Error(`"${channelInput}" no tiene videos que no sean shorts.`);
+
+  return videos
+    .sort((a, b) => Date.parse(b.videoPublishedAt) - Date.parse(a.videoPublishedAt))
+    .slice(0, count)
+    .map((video) => video.videoId);
 }
 
 async function fetchAllComments(videoId) {
@@ -114,7 +135,7 @@ async function collectUsernames(videos, keywords) {
     try {
       comments = await fetchAllComments(videoId);
     } catch (error) {
-      // A channel's latest uploads often include Shorts or premieres with comments turned off.
+      // A channel's latest uploads can include videos or premieres with comments turned off.
       if (error.reason === "commentsDisabled") continue;
       throw error;
     }
