@@ -52,18 +52,36 @@ function parseChannel(input) {
 const NON_SHORTS_PLAYLISTS = ["UULF", "UULV"];
 
 async function fetchPlaylistVideos(playlistId, count) {
+  const videos = [];
+  let pageToken;
   try {
-    const data = await youtubeGet("playlistItems", { part: "contentDetails", playlistId, maxResults: count });
-    return data.items.map((item) => item.contentDetails);
+    do {
+      const data = await youtubeGet("playlistItems", {
+        part: "snippet,contentDetails",
+        playlistId,
+        maxResults: Math.min(50, count - videos.length),
+        ...(pageToken && { pageToken }),
+      });
+      for (const { snippet, contentDetails } of data.items) {
+        videos.push({
+          id: contentDetails.videoId,
+          date: contentDetails.videoPublishedAt,
+          title: snippet.title,
+          thumbnail: (snippet.thumbnails.medium || snippet.thumbnails.default)?.url ?? "",
+        });
+      }
+      pageToken = data.nextPageToken;
+    } while (pageToken && videos.length < count);
   } catch (error) {
     // The playlist doesn't exist when the channel has no uploads of that type.
     if (error.reason === "playlistNotFound") return [];
     throw error;
   }
+  return videos;
 }
 
-// The channel's newest videos, without Shorts.
-async function fetchLatestVideoIds(channelInput, count) {
+// The channel's newest videos, without Shorts: [{ id, date, title, thumbnail }].
+async function fetchChannelVideos(channelInput, count) {
   const channel = parseChannel(channelInput);
   if (!channel) throw new Error("Escribe el canal (@usuario o URL).");
 
@@ -78,10 +96,26 @@ async function fetchLatestVideoIds(channelInput, count) {
   const videos = lists.flat();
   if (videos.length === 0) throw new Error(`"${channelInput}" no tiene videos que no sean shorts.`);
 
-  return videos
-    .sort((a, b) => Date.parse(b.videoPublishedAt) - Date.parse(a.videoPublishedAt))
-    .slice(0, count)
-    .map((video) => video.videoId);
+  return videos.sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, count);
+}
+
+async function fetchLatestVideoIds(channelInput, count) {
+  return (await fetchChannelVideos(channelInput, count)).map((video) => video.id);
+}
+
+// Map of video ID -> number of comments; videos with comments turned off are left out.
+async function fetchCommentCounts(videoIds) {
+  const batches = [];
+  for (let i = 0; i < videoIds.length; i += 50) batches.push(videoIds.slice(i, i + 50));
+  const pages = await Promise.all(
+    batches.map((ids) => youtubeGet("videos", { part: "statistics", id: ids.join(","), maxResults: 50 }))
+  );
+  return new Map(
+    pages
+      .flatMap((page) => page.items)
+      .filter((video) => video.statistics.commentCount !== undefined)
+      .map((video) => [video.id, Number(video.statistics.commentCount)])
+  );
 }
 
 async function fetchAllComments(videoId) {

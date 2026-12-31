@@ -47,8 +47,9 @@
       <div class="panel">
         <h2>Fuente de YouTube</h2>
         <div class="mode-switch" role="radiogroup" aria-label="Origen de los videos">
-          <label><input type="radio" name="mode" value="videos" /> Videos específicos</label>
+          <label><input type="radio" name="mode" value="videos" /> Por enlace</label>
           <label><input type="radio" name="mode" value="channel" /> Últimos del canal</label>
+          <label><input type="radio" name="mode" value="pick" /> Elegir a mano</label>
         </div>
         <div id="mode-videos">
           <label for="videos">Videos (uno por línea: URL o ID)</label>
@@ -66,6 +67,17 @@
             </select>
           </div>
         </div>
+        <div id="mode-pick" hidden>
+          <div id="pick-tools" hidden>
+            <input type="search" id="pick-search" placeholder="🔍 Buscar por título…" aria-label="Buscar videos por título" />
+            <div class="pick-actions">
+              <button class="btn" id="pick-all"></button>
+              <button class="btn" id="pick-none"></button>
+            </div>
+          </div>
+          <div class="pick-info" id="pick-info" role="status"></div>
+          <ul class="pick-grid" id="pick-list"></ul>
+        </div>
         <label for="keywords">Palabras clave (separadas por coma)</label>
         <input type="text" id="keywords" placeholder="saludo, ruleta, quiero…" />
         <div class="row">
@@ -76,6 +88,9 @@
       </div>
     </aside>
   </div>
+
+  <!-- Título del video al pasar el mouse por la galería -->
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
   <!-- Modal ganador -->
   <div class="modal-backdrop" id="modal">

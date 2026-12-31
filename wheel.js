@@ -302,12 +302,14 @@ const channelEl = document.getElementById("channel");
 const videoCountEl = document.getElementById("video-count");
 const modeVideosEl = document.getElementById("mode-videos");
 const modeChannelEl = document.getElementById("mode-channel");
+const modePickEl = document.getElementById("mode-pick");
 
 const DEFAULT_CONFIG = {
   mode: "channel",
   videos: DEFAULT_VIDEOS,
   channel: DEFAULT_CHANNEL,
   count: 5,
+  picked: [],
   keywords: DEFAULT_KEYWORDS,
 };
 
@@ -317,23 +319,193 @@ function selectedMode() {
 
 function showMode(mode) {
   modeVideosEl.hidden = mode !== "videos";
-  modeChannelEl.hidden = mode !== "channel";
+  modeChannelEl.hidden = mode === "videos";
+  videoCountEl.hidden = mode !== "channel";
+  modePickEl.hidden = mode !== "pick";
+  if (mode === "pick") loadPicker().catch(() => {}); // el error ya sale en la galería
 }
 
 function loadConfig() {
   const cfg = { ...DEFAULT_CONFIG, ...LS.get("ruleta_config", {}) };
   document.querySelector(`input[name="mode"][value="${cfg.mode}"]`).checked = true;
-  showMode(cfg.mode);
   videosEl.value = cfg.videos.join("\n");
   channelEl.value = cfg.channel;
   videoCountEl.value = String(cfg.count);
+  picked = new Set(cfg.picked);
   keywordsEl.value = cfg.keywords.join(", ");
+  showMode(cfg.mode);
 }
 
 async function resolveVideos(cfg) {
   if (cfg.mode === "channel") return fetchLatestVideoIds(cfg.channel, cfg.count);
+  if (cfg.mode === "pick") {
+    await loadPicker();
+    const ids = pickerVideos.filter((v) => picked.has(v.id)).map((v) => v.id);
+    if (ids.length === 0) throw new Error("Selecciona al menos un video.");
+    return ids;
+  }
   return cfg.videos;
 }
+
+// ---------- Elegir a mano los videos del canal ----------
+const MAX_PICKER_VIDEOS = 200;
+const pickToolsEl = document.getElementById("pick-tools");
+const pickSearchEl = document.getElementById("pick-search");
+const pickAllEl = document.getElementById("pick-all");
+const pickNoneEl = document.getElementById("pick-none");
+const pickInfoEl = document.getElementById("pick-info");
+const pickListEl = document.getElementById("pick-list");
+const tooltipEl = document.getElementById("tooltip");
+let picked = new Set(); // IDs seleccionados
+let pickerVideos = []; // videos de la galería, del más nuevo al más viejo
+let picker = { channel: null, promise: null }; // canal cargado (o cargándose) en la galería
+
+function loadPicker() {
+  const channel = channelEl.value.trim();
+  if (picker.channel !== channel) picker = { channel, promise: fillPicker(channel) };
+  return picker.promise;
+}
+
+async function fillPicker(channel) {
+  pickerVideos = [];
+  pickSearchEl.value = "";
+  renderPicker("Cargando videos…");
+  try {
+    const videos = await fetchChannelVideos(channel, MAX_PICKER_VIDEOS);
+    const comments = await fetchCommentCounts(videos.map((v) => v.id));
+    if (picker.channel !== channel) return; // ya se pidió otro canal
+    pickerVideos = videos.map((v) => ({ ...v, comments: comments.get(v.id) }));
+    // Se sueltan los seleccionados de otro canal.
+    picked = new Set(videos.map((v) => v.id).filter((id) => picked.has(id)));
+    renderPicker();
+  } catch (e) {
+    if (picker.channel === channel) {
+      picker = { channel: null, promise: null }; // para poder reintentar
+      renderPicker("Error: " + e.message);
+    }
+    throw e;
+  }
+}
+
+function pickerMeta({ date, comments }) {
+  const day = new Date(date).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
+  if (comments === undefined) return `${day} · comentarios desactivados`;
+  return `${day} · ${comments} ${comments === 1 ? "comentario" : "comentarios"}`;
+}
+
+// Sin acentos ni mayúsculas, para que "pokemon" encuentre "Pokémon".
+function foldText(text) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+function visibleVideos() {
+  return pickerVideos.filter((v) => !v.li.hidden);
+}
+
+function updatePickerBar(msg) {
+  const visible = visibleVideos();
+  const selected = visible.filter((v) => picked.has(v.id)).length;
+  const searching = visible.length < pickerVideos.length;
+  pickToolsEl.hidden = pickerVideos.length === 0;
+  // Con una búsqueda puesta, los botones solo tocan lo que se ve.
+  pickAllEl.textContent = searching ? `Seleccionar ${visible.length}` : "Seleccionar todos";
+  pickNoneEl.textContent = searching ? `Deseleccionar ${visible.length}` : "Deseleccionar todos";
+  pickAllEl.disabled = selected === visible.length;
+  pickNoneEl.disabled = selected === 0;
+  pickInfoEl.textContent = msg ??
+    `${picked.size} de ${pickerVideos.length} seleccionados` +
+    (searching ? ` · ${visible.length || "ninguno"} con esa búsqueda` : "");
+}
+
+function filterPicker() {
+  const words = foldText(pickSearchEl.value).split(/\s+/).filter(Boolean);
+  // La galería guarda su alto durante la búsqueda para que la página no brinque.
+  if (words.length === 0) pickListEl.style.minHeight = "";
+  else if (!pickListEl.style.minHeight) pickListEl.style.minHeight = `${pickListEl.offsetHeight}px`;
+  for (const v of pickerVideos) {
+    const title = foldText(v.title);
+    v.li.hidden = !words.every((word) => title.includes(word));
+  }
+  pickListEl.scrollTop = 0;
+  hideTooltip();
+  updatePickerBar();
+}
+
+function setVisiblePicked(on) {
+  for (const v of visibleVideos()) {
+    v.check.checked = on;
+    if (on) picked.add(v.id);
+    else picked.delete(v.id);
+  }
+  updatePickerBar();
+}
+
+// Va fuera de la galería (que tiene scroll) para que no se corte en los bordes.
+function showTooltip(video) {
+  const title = document.createElement("strong");
+  title.textContent = video.title;
+  const meta = document.createElement("span");
+  meta.textContent = pickerMeta(video);
+  tooltipEl.replaceChildren(title, meta);
+  tooltipEl.hidden = false;
+  const tile = video.li.getBoundingClientRect();
+  const tip = tooltipEl.getBoundingClientRect();
+  const left = tile.left + (tile.width - tip.width) / 2;
+  const above = tile.top - tip.height - 8;
+  tooltipEl.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - tip.width - 8))}px`;
+  tooltipEl.style.top = `${above >= 8 ? above : tile.bottom + 8}px`;
+}
+
+function hideTooltip() {
+  tooltipEl.hidden = true;
+}
+
+function createTile(video) {
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.checked = picked.has(video.id);
+  check.setAttribute("aria-label", `${video.title} · ${pickerMeta(video)}`);
+  check.addEventListener("change", () => {
+    if (check.checked) picked.add(video.id);
+    else picked.delete(video.id);
+    updatePickerBar();
+  });
+
+  const img = document.createElement("img");
+  img.loading = "lazy";
+  img.alt = "";
+  img.src = video.thumbnail;
+
+  const label = document.createElement("label");
+  label.append(check, img);
+  const li = document.createElement("li");
+  li.append(label);
+  li.addEventListener("mouseenter", () => showTooltip(video));
+  li.addEventListener("mouseleave", hideTooltip);
+  check.addEventListener("focus", () => {
+    if (check.matches(":focus-visible")) showTooltip(video);
+  });
+  check.addEventListener("blur", hideTooltip);
+
+  video.li = li;
+  video.check = check;
+  return li;
+}
+
+function renderPicker(msg) {
+  hideTooltip();
+  pickListEl.style.minHeight = "";
+  pickListEl.replaceChildren(...pickerVideos.map(createTile));
+  updatePickerBar(msg);
+}
+
+pickSearchEl.addEventListener("input", filterPicker);
+pickAllEl.addEventListener("click", () => setVisiblePicked(true));
+pickNoneEl.addEventListener("click", () => setVisiblePicked(false));
+document.addEventListener("scroll", hideTooltip, { capture: true, passive: true });
+channelEl.addEventListener("change", () => {
+  if (selectedMode() === "pick") loadPicker().catch(() => {});
+});
 
 // ---------- Subtítulo editable ----------
 // Se edita con click directo en el encabezado; vacío vuelve al mensaje por defecto.
@@ -389,6 +561,7 @@ function configFromInputs() {
     videos: videosEl.value.split("\n").map((s) => s.trim()).filter(Boolean),
     channel: channelEl.value.trim(),
     count: Number(videoCountEl.value),
+    picked: [...picked],
     keywords: keywordsEl.value.split(",").map((s) => s.trim()).filter(Boolean),
   };
 }
